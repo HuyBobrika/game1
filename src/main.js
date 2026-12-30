@@ -2,21 +2,24 @@ import * as THREE from 'three';
 import { FOV } from './config.js';
 import { createInput } from './player/input.js';
 import { createPlayer } from './player/controller.js';
-import { createCollider } from './world/collision.js';
-import { createTestRoom } from './world/testRoom.js';
+import { createReferenceRoom } from './world/referenceRoom.js';
+import { createComposer } from './render/postprocess.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), hud = $('hud'), menu = $('menu'), start = $('start');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 100);
-const geometry = createTestRoom(scene);
+renderer.shadowMap.enabled = true;
+await new Promise(done => setTimeout(done, 50)); // дать нарисоваться экрану загрузки
+const collider = createReferenceRoom(renderer, scene);
+const composer = createComposer(renderer, scene, camera);
 const input = createInput(canvas, hud);
-const player = createPlayer(scene, camera, createCollider(geometry), input);
+const player = createPlayer(scene, camera, collider, input);
 
 new ResizeObserver(() => {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-  renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 720 / canvas.clientHeight || 1));
+  composer.setSize(canvas.clientWidth, canvas.clientHeight, false);
 }).observe(canvas);
 
 input.onPause = () => {
@@ -32,10 +35,16 @@ start.onclick = () => {
   else if (!document.fullscreenElement) input.fullscreen();
 };
 
-let last = 0;
+let last = 0, frames = 0, since = 0, meter;
+if (new URLSearchParams(location.search).has('debug')) {
+  meter = document.body.appendChild(document.createElement('div'));
+  meter.style.cssText = 'position:fixed;left:12px;top:10px;font:16px monospace;color:#fff';
+}
 renderer.setAnimationLoop(ms => {
   const dt = Math.min((ms - last) / 1000, 0.05);
   last = ms;
   player.update(input.paused ? 0 : dt, ms / 1000);
-  renderer.render(scene, camera);
+  composer.render(dt);
+  frames++;
+  if (meter && ms - since > 500) { meter.textContent = Math.round(frames * 1000 / (ms - since)) + ' FPS'; frames = 0; since = ms; }
 });

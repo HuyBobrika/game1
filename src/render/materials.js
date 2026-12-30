@@ -1,0 +1,28 @@
+import * as THREE from 'three';
+import { tileTextures } from './textures.js';
+
+export const PRESETS = {
+  white: { color: [214, 214, 196] },
+  wet: { color: [200, 201, 184], gloss: 0.07 },
+  teal: { color: [20, 112, 98], grout: [24, 66, 58], vary: 0.8 },
+  big: { tile: [0.3, 0.3], cols: 4, rows: 4, color: [196, 198, 188] },
+  hog: { tile: [0.12, 0.06], cols: 4, rows: 8, brick: true, color: [222, 222, 208] },
+  blue: { color: [110, 170, 198], vary: 0.2 },
+  dark: { color: [48, 56, 58], vary: 0.25 },
+  yellow: { color: [204, 192, 124] }
+};
+
+// запечённый свет хранится в атрибуте вершин baked
+const addBaked = shader => {
+  shader.vertexShader = 'attribute vec3 baked;\nvarying vec3 vBaked;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBaked = baked;');
+  shader.fragmentShader = 'varying vec3 vBaked;\n' +
+    shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked;');
+};
+
+export function tileMaterial(name) {
+  const [map, normalMap, roughnessMap] = tileTextures(PRESETS[name]);
+  const m = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, roughness: 1 });
+  m.onBeforeCompile = addBaked;
+  return m;
+}

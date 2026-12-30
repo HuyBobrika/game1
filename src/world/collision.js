@@ -14,6 +14,7 @@ export function createCollider(geometry) {
     return bvh.raycastFirst(ray, DoubleSide);
   };
   return {
+    bvh,
     // выталкивает капсулу из стен только по горизонтали; низ капсулы поднят на высоту ступени
     push(p, height) {
       const r = P.radius;

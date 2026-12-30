@@ -5,6 +5,11 @@ export function createPlayer(scene, camera, collider, input) {
   const pos = new THREE.Vector3(...P.start), aim = new THREE.Vector3(0, 0, -1), dir = new THREE.Vector3();
   const torch = new THREE.SpotLight(0xffe6bd, 0, 16, 0.48, 0.85, 1.2);
   scene.add(torch, torch.target);
+  torch.castShadow = true;
+  torch.shadow.mapSize.set(1024, 1024);
+  torch.shadow.camera.near = 0.15;
+  torch.shadow.bias = -0.0004;
+  torch.shadow.normalBias = 0.02;
   camera.rotation.order = 'YXZ';
   let vy = 0, k = 0, viewY = pos.y, phase = 0, amp = 0;
 
@@ -49,9 +54,9 @@ export function createPlayer(scene, camera, collider, input) {
 
       camera.getWorldDirection(dir);
       aim.lerp(dir, 1 - Math.exp(-10 * dt)).normalize();
-      torch.position.copy(camera.position);
-      torch.target.position.copy(camera.position).add(aim);
-      torch.intensity = input.light ? 9 : 0;
+      camera.localToWorld(torch.position.set(0.22, -0.18, 0)); // фонарик в руке, чтобы были видны тени
+      torch.target.position.copy(camera.position).addScaledVector(aim, 6);
+      torch.intensity = input.light ? 12 : 0;
     }
   };
 }
