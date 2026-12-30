@@ -3,6 +3,7 @@ import { FOV } from './config.js';
 import { createInput } from './player/input.js';
 import { createPlayer } from './player/controller.js';
 import { createReferenceRoom } from './world/referenceRoom.js';
+import { createWater } from './world/waterSystem.js';
 import { createComposer } from './render/postprocess.js';
 
 const $ = id => document.getElementById(id);
@@ -14,12 +15,14 @@ renderer.shadowMap.enabled = true;
 await new Promise(done => setTimeout(done, 50)); // дать нарисоваться экрану загрузки
 const collider = createReferenceRoom(renderer, scene);
 const composer = createComposer(renderer, scene, camera);
+const water = createWater(renderer, scene, camera, composer.underwater);
 const input = createInput(canvas, hud);
 const player = createPlayer(scene, camera, collider, input);
 
 new ResizeObserver(() => {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 720 / canvas.clientHeight || 1));
   composer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+  water.resize(canvas.clientWidth, canvas.clientHeight);
 }).observe(canvas);
 
 input.onPause = () => {
@@ -44,6 +47,8 @@ renderer.setAnimationLoop(ms => {
   const dt = Math.min((ms - last) / 1000, 0.05);
   last = ms;
   player.update(input.paused ? 0 : dt, ms / 1000);
+  if (dt > 0) water.update(dt, ms / 1000, player.pos);
+  water.beforeRender();
   composer.render(dt);
   frames++;
   if (meter && ms - since > 500) { meter.textContent = Math.round(frames * 1000 / (ms - since)) + ' FPS'; frames = 0; since = ms; }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER as P } from '../config.js';
+import { PLAYER as P, POOL, inPool } from '../config.js';
 
 export function createPlayer(scene, camera, collider, input) {
   const pos = new THREE.Vector3(...P.start), aim = new THREE.Vector3(0, 0, -1), dir = new THREE.Vector3();
@@ -16,23 +16,32 @@ export function createPlayer(scene, camera, collider, input) {
   return {
     pos,
     update(dt, t) {
-      const low = input.crouch || (k > 0 && collider.ceiling(pos) < P.height + 0.03);
+      const wet = inPool(pos) ? Math.max(0, POOL.level - pos.y) : 0;
+      const step = wet > 0.8 ? 0.75 : P.step; // в воде легче выбраться на уступ
+      const deep = POOL.level - 1.45;
+      const swim = wet > 1.2 && collider.floor(pos, step) < deep;
+      const low = !swim && (input.crouch || (k > 0 && collider.ceiling(pos) < P.height + 0.03));
       k = THREE.MathUtils.clamp(k + (low ? dt : -dt) / 0.4, 0, 1);
       const e = k * k * (3 - 2 * k);
       const height = THREE.MathUtils.lerp(P.height, P.heightCrouch, e);
       const m = input.move();
-      const speed = k > 0.3 ? P.sneak : m.run ? P.run : P.walk;
+      const speed = swim ? 1.3 : (k > 0.3 ? P.sneak : m.run ? P.run : P.walk) * (1 - Math.min(wet, 1.1) * 0.45);
       const s = Math.sin(input.yaw), c = Math.cos(input.yaw);
       const ox = pos.x, oz = pos.z;
       for (let i = 0; i < 4; i++) {
         const h = dt / 4;
         pos.x += (m.x * c + m.y * s) * speed * h;
         pos.z += (m.y * c - m.x * s) * speed * h;
-        collider.push(pos, height);
-        const floor = collider.floor(pos);
-        if (vy === 0 && pos.y - floor <= 0.25) pos.y = floor;
+        collider.push(pos, height, step);
+        const floor = collider.floor(pos, step);
+        if (swim && floor < deep) { // плывём; кнопка приседания - нырок
+          const goal = input.crouch ? floor : POOL.level - 1.5;
+          pos.y = Math.max(floor, pos.y + THREE.MathUtils.clamp(goal - pos.y, -1.2 * h, h));
+          vy = 0;
+        } else if (vy === 0 && pos.y - floor <= 0.25) pos.y = floor;
         else {
           vy -= 9.8 * h;
+          if (wet) vy *= Math.exp(-4 * h);
           pos.y = Math.max(floor, pos.y + vy * h);
           if (pos.y === floor) vy = 0;
         }

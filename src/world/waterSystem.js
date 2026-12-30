@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { POOL, inPool } from '../config.js';
+import { clock } from '../render/materials.js';
+import { waterShader } from '../render/shaders/waterShader.js';
+import { rippleShader } from '../render/shaders/rippleShader.js';
+
+export function createWater(renderer, scene, camera, underwater) {
+  const W = POOL.x2 - POOL.x1, L = POOL.z2 - POOL.z1;
+  const water = new Reflector(new THREE.PlaneGeometry(W, L), { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(POOL.x1 + W / 2, POOL.level, POOL.z1 + L / 2);
+  water.material.side = THREE.DoubleSide;
+  scene.add(water);
+
+  // то, что под водой: цвет и глубина для преломления
+  const behind = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType });
+  behind.depthTexture = new THREE.DepthTexture(2, 2);
+  const u = water.material.uniforms;
+  u.tRefr.value = behind.texture; u.tDepth.value = behind.depthTexture;
+  u.near.value = camera.near; u.far.value = camera.far; u.time = clock;
+
+  const target = () => new THREE.WebGLRenderTarget(96, 256, { type: THREE.HalfFloatType, depthBuffer: false });
+  let a = target(), b = target(), acc = 0, was = false, kick = 0, lastX = 0, lastZ = 0, next = 0;
+  const sim = new THREE.ShaderMaterial(rippleShader), quad = new FullScreenQuad(sim), drop = sim.uniforms.drop.value;
+
+  const N = 240, points = new Float32Array(N * 3).fill(-100), speedOf = new Float32Array(N * 3);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  const spray = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0x8fb0a6, size: 0.022 }));
+  spray.frustumCulled = false;
+  scene.add(spray);
+  const rnd = () => Math.random() - 0.5;
+  const splash = (p, count, power) => {
+    for (let i = 0; i < count; i++) {
+      const j = (next++ % N) * 3;
+      points.set([p.x + rnd() * 0.4, POOL.level, p.z + rnd() * 0.4], j);
+      speedOf.set([rnd() * power, Math.random() * power * 1.5, rnd() * power], j);
+    }
+  };
+  const uvOf = (x, z, strength) => drop.set((x - POOL.x1) / W, (POOL.z2 - z) / L, strength);
+
+  return {
+    update(dt, t, pos) {
+      clock.value = t;
+      const wet = inPool(pos) && pos.y < POOL.level - 0.02;
+      const speed = Math.hypot(pos.x - lastX, pos.z - lastZ) / dt;
+      lastX = pos.x; lastZ = pos.z;
+      if (wet && !was) { splash(pos, 80, 1.6); kick = -0.1; }
+      else if (wet && speed > 2) splash(pos, 2, 1.1);
+      was = wet;
+
+      for (acc = Math.min(acc + dt, 0.1); acc >= 1 / 60; acc -= 1 / 60) {
+        if (kick) { uvOf(pos.x, pos.z, kick); kick = 0; }
+        else if (wet && speed > 0.2) uvOf(pos.x, pos.z, -0.004 * Math.min(speed, 3));
+        else if (Math.random() < 0.03) drop.set(Math.random(), Math.random(), -0.008);
+        else drop.z = 0;
+        sim.uniforms.tPrev.value = a.texture;
+        renderer.setRenderTarget(b);
+        quad.render(renderer);
+        [a, b] = [b, a];
+      }
+      renderer.setRenderTarget(null);
+      u.tRipple.value = a.texture;
+
+      for (let j = 0; j < N * 3; j += 3) {
+        if (points[j + 1] < -50) continue;
+        speedOf[j + 1] -= 9.8 * dt;
+        for (let i = 0; i < 3; i++) points[j + i] += speedOf[j + i] * dt;
+        if (points[j + 1] < POOL.level - 0.02) points[j + 1] = -100;
+      }
+      geometry.attributes.position.needsUpdate = true;
+
+      const under = inPool(camera.position) && camera.position.y < POOL.level;
+      underwater.uniforms.get('amount').value = under ? 1 : 0;
+      scene.fog.color.setHex(under ? 0x0b3a33 : 0x2b2e20);
+      scene.fog.density = under ? 0.28 : 0.022;
+    },
+    beforeRender() {
+      water.visible = false;
+      renderer.setRenderTarget(behind);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      water.visible = true;
+    },
+    resize(width, height) {
+      const k = renderer.getPixelRatio() * 0.6;
+      behind.setSize(Math.round(width * k), Math.round(height * k));
+    }
+  };
+}

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { tileTextures } from './textures.js';
+import { causticGLSL } from './shaders/caustics.js';
+export const clock = { value: 0 };
 
 export const PRESETS = {
   white: { color: [214, 214, 196] },
@@ -14,10 +16,11 @@ export const PRESETS = {
 
 // запечённый свет хранится в атрибуте вершин baked
 const addBaked = shader => {
-  shader.vertexShader = 'attribute vec3 baked;\nvarying vec3 vBaked;\n' +
-    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBaked = baked;');
-  shader.fragmentShader = 'varying vec3 vBaked;\n' +
-    shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked;');
+  shader.uniforms.uTime = clock;
+  shader.vertexShader = 'attribute vec3 baked;\nvarying vec3 vBaked;\nvarying vec3 vWorld;\n' +
+    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBaked = baked;\nvWorld = position;');
+  shader.fragmentShader = 'varying vec3 vBaked;\n' + causticGLSL +
+    shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked + causticLight(diffuseColor.rgb);');
 };
 
 export function tileMaterial(name) {

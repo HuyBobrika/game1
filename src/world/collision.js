@@ -8,17 +8,17 @@ export function createCollider(geometry) {
   const bvh = new MeshBVH(geometry);
   const seg = new Line3(), box = new Box3(), ray = new Ray();
   const a = new Vector3(), b = new Vector3();
-  const cast = (p, dx, dz, up) => {
-    ray.origin.set(p.x + dx, p.y + P.step + 0.01, p.z + dz);
+  const cast = (p, dx, dz, up, step = P.step) => {
+    ray.origin.set(p.x + dx, p.y + step + 0.01, p.z + dz);
     ray.direction.set(0, up, 0);
     return bvh.raycastFirst(ray, DoubleSide);
   };
   return {
     bvh,
     // выталкивает капсулу из стен только по горизонтали; низ капсулы поднят на высоту ступени
-    push(p, height) {
+    push(p, height, step = P.step) {
       const r = P.radius;
-      seg.start.set(p.x, p.y + P.step + r, p.z);
+      seg.start.set(p.x, p.y + step + r, p.z);
       seg.end.set(p.x, Math.max(p.y + height - r, seg.start.y), p.z);
       box.makeEmpty().expandByPoint(seg.start).expandByPoint(seg.end).expandByScalar(r);
       bvh.shapecast({
@@ -32,9 +32,9 @@ export function createCollider(geometry) {
       });
       p.x = seg.start.x; p.z = seg.start.z;
     },
-    floor(p) {
+    floor(p, step) {
       let best = -Infinity;
-      for (const [x, z] of AROUND) best = Math.max(best, cast(p, x, z, -1)?.point.y ?? -Infinity);
+      for (const [x, z] of AROUND) best = Math.max(best, cast(p, x, z, -1, step)?.point.y ?? -Infinity);
       return best;
     },
     ceiling(p) {

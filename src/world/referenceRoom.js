@@ -11,10 +11,10 @@ const H = 4.2;
 export function createReferenceRoom(renderer, scene) {
   const parts = {
     wet: [ // пол вокруг бассейна и проход за аркой
-      box(-6, -1.4, -12, -0.5, 0, 6), box(3.5, -1.4, -12, 6, 0, 6), box(-0.5, -1.4, 2, 3.5, 0, 6),
-      box(-0.5, -1.4, -12, 3.5, 0, -9), box(-4, -0.3, -17, 4, 0, -12)],
+      box(-6, -3.1, -12, -0.5, 0, 6), box(3.5, -3.1, -12, 6, 0, 6), box(-0.5, -3.1, 2, 3.5, 0, 6),
+      box(-0.5, -3.1, -12, 3.5, 0, -9), box(-4, -0.3, -17, 4, 0, -12)],
     white: [
-      box(-0.5, -1.4, -9, 3.5, -1.2, 2),
+      box(-0.5, -3.1, -4, 3.5, -1.2, 2), box(-0.5, -3.1, -9, 3.5, -2.9, -4), // мелкая и глубокая части
       box(-6.3, 0, -12, -6, H, 6), box(6, 0, -12, 6.3, H, 6), box(-6.3, 0, 6, 6.3, H, 6.3), box(-6.3, H, -17.3, 6.3, H + 0.3, 6.3),
       archWall(-12.4, -6.3, 6.3, H, 0, 5, 1.2, 0.4),
       box(-4.3, 0, -17, -4, H, -12.4), box(4, 0, -17, 4.3, H, -12.4), box(-4.3, 0, -17.3, 4.3, H, -17),
@@ -34,7 +34,7 @@ export function createReferenceRoom(renderer, scene) {
   for (let z = -7; z <= -2; z += 1.25) rails.push(tube(0.95, -0.65, 0.475, z));
 
   const lamps = [], add = (x, y, z, color, power, down = true) =>
-    lamps.push({ pos: new THREE.Vector3(x, y, z), color: new THREE.Color(color), power, down });
+    lamps.push({ pos: new THREE.Vector3(x, y, z), color: new THREE.Color(color), power: power * 0.65, down }); // 0.65 - общая яркость
   const glow = (geometry, color, k) => scene.add(new THREE.Mesh(geometry,
     new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) })));
   const panel = (x, z, w, d, color, k) => glow(new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2).translate(x, H - 0.005, z), color, k);
@@ -46,7 +46,7 @@ export function createReferenceRoom(renderer, scene) {
     panel(x, z, 0.45, 0.45, warm, 5); add(x, H - 0.15, z, warm, 1.3);
   }
   panel(-3.2, -10, 0.45, 0.45, 0x55584c, 0.2); // перегоревшая лампа: тёмный угол
-  panel(0, -14.8, 1.4, 1.4, cold, 7); add(0, H - 0.2, -14.8, cold, 9);
+  panel(0, -14.8, 1.4, 1.4, cold, 7); add(0, H - 0.2, -14.8, cold, 7);
   add(0, 2.5, -13.2, cold, 2, false);
   for (const z of [-7, -4, -1]) {
     glow(new THREE.CircleGeometry(0.16, 24).rotateY(-Math.PI / 2).translate(3.49, -0.55, z), warm, 4);
@@ -54,7 +54,7 @@ export function createReferenceRoom(renderer, scene) {
   }
 
   const collider = createCollider(mergeGeometries([...Object.values(parts).flat(), ...rails].map(g => g.clone())));
-  const tessellate = new TessellateModifier(0.55, 14), ambient = new THREE.Color(0.06, 0.062, 0.04);
+  const tessellate = new TessellateModifier(0.55, 14), ambient = new THREE.Color(0.036, 0.038, 0.025);
   const materials = [];
   const addMesh = (geometry, material) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -73,6 +73,6 @@ export function createReferenceRoom(renderer, scene) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(scene, 0.02, 0.1, 60, { position: new THREE.Vector3(0.5, 1.6, -3) }).texture;
   pmrem.dispose();
-  for (const m of materials) { m.envMap = env; m.envMapIntensity = 0.6; m.needsUpdate = true; }
+  for (const m of materials) { m.envMap = env; m.envMapIntensity = 0.45; m.needsUpdate = true; }
   return collider;
 }
