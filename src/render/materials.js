@@ -23,9 +23,15 @@ const addBaked = shader => {
     shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked + causticLight(diffuseColor.rgb);');
 };
 
-export function tileMaterial(name) {
-  const [map, normalMap, roughnessMap] = tileTextures(PRESETS[name]);
-  const m = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, roughness: 1 });
+const cache = {};
+export function material(key) {
+  if (key === 'metal') return new THREE.MeshStandardMaterial({ color: 0xbfc4bd, metalness: 1, roughness: 0.25 });
+  let m;
+  if (key[0] === '#') m = new THREE.MeshStandardMaterial({ color: key, roughness: 0.4 });
+  else {
+    const [map, normalMap, roughnessMap] = cache[key] ||= tileTextures(PRESETS[key]);
+    m = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, roughness: 1 });
+  }
   m.onBeforeCompile = addBaked;
   return m;
 }

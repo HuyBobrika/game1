@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FOV } from './config.js';
 import { createInput } from './player/input.js';
 import { createPlayer } from './player/controller.js';
-import { createReferenceRoom } from './world/referenceRoom.js';
+import { buildWorld } from './world/worldBuilder.js';
 import { createWater } from './world/waterSystem.js';
 import { createComposer } from './render/postprocess.js';
 
@@ -13,11 +13,12 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 100);
 renderer.shadowMap.enabled = true;
 await new Promise(done => setTimeout(done, 50)); // дать нарисоваться экрану загрузки
-const collider = createReferenceRoom(renderer, scene);
+const world = await buildWorld(renderer, scene, (i, n) => start.textContent = `Загрузка ${i}/${n}`);
 const composer = createComposer(renderer, scene, camera);
-const water = createWater(renderer, scene, camera, composer.underwater);
+const water = createWater(renderer, scene, camera, composer.underwater, world);
 const input = createInput(canvas, hud);
-const player = createPlayer(scene, camera, collider, input);
+input.yaw = Math.PI;
+const player = createPlayer(scene, camera, world.collider, input);
 
 new ResizeObserver(() => {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 720 / canvas.clientHeight || 1));
@@ -42,11 +43,21 @@ let last = 0, frames = 0, since = 0, meter;
 if (new URLSearchParams(location.search).has('debug')) {
   meter = document.body.appendChild(document.createElement('div'));
   meter.style.cssText = 'position:fixed;left:12px;top:10px;font:16px monospace;color:#fff';
+  const go = document.body.appendChild(document.createElement('input'));
+  go.type = 'number'; go.placeholder = 'комната';
+  go.style.cssText = 'position:fixed;left:12px;top:36px;width:90px;z-index:4;user-select:text';
+  go.onkeydown = e => e.stopPropagation();
+  go.onchange = () => {
+    const room = world.rooms.find(r => r.id === go.value);
+    if (room) player.pos.set(...room.spawn);
+    go.blur();
+  };
 }
 renderer.setAnimationLoop(ms => {
   const dt = Math.min((ms - last) / 1000, 0.05);
   last = ms;
   player.update(input.paused ? 0 : dt, ms / 1000);
+  world.update(player.pos, dt);
   if (dt > 0) water.update(dt, ms / 1000, player.pos);
   water.beforeRender();
   composer.render(dt);

@@ -41,7 +41,7 @@ export function createInput(canvas, hud) {
 
   let swipe = null, px = 0, py = 0;
   addEventListener('pointerdown', e => {
-    if (s.paused || e.target.closest('button,#joy,#err')) return;
+    if (s.paused || e.target.closest('button,input,#joy,#err')) return;
     if (e.pointerType === 'mouse') return s.lock();
     if (swipe === null) { swipe = e.pointerId; px = e.clientX; py = e.clientY; }
   });

@@ -1,16 +1,30 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { POOL, inPool } from '../config.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LEVEL, POOLS, inPool } from '../config.js';
 import { clock } from '../render/materials.js';
 import { waterShader } from '../render/shaders/waterShader.js';
 import { rippleShader } from '../render/shaders/rippleShader.js';
 
-export function createWater(renderer, scene, camera, underwater) {
-  const W = POOL.x2 - POOL.x1, L = POOL.z2 - POOL.z1;
-  const water = new Reflector(new THREE.PlaneGeometry(W, L), { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
-  water.rotation.x = -Math.PI / 2;
-  water.position.set(POOL.x1 + W / 2, POOL.level, POOL.z1 + L / 2);
+export function createWater(renderer, scene, camera, underwater, world) {
+  const far = new THREE.MeshStandardMaterial({ color: 0x0c2b25, roughness: 0.04 });
+  for (const pool of POOLS) {
+    const [bx1, bz1, bx2, bz2] = pool.box;
+    pool.geometry = mergeGeometries(pool.rects.map(([x1, z1, x2, z2]) => {
+      const g = new THREE.PlaneGeometry(x2 - x1, z2 - z1).translate((x1 + x2) / 2, -(z1 + z2) / 2, 0);
+      const p = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - bx1) / (bx2 - bx1), (p.getY(i) + bz2) / (bz2 - bz1));
+      return g;
+    }));
+    pool.mesh = new THREE.Mesh(pool.geometry, far);
+    pool.mesh.rotation.x = -Math.PI / 2; pool.mesh.position.y = LEVEL;
+    pool.group.add(pool.mesh);
+  }
+  let current = POOLS[0];
+  const water = new Reflector(current.geometry, { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
+  water.rotation.x = -Math.PI / 2; water.position.y = LEVEL;
+  current.mesh.visible = false;
   water.material.side = THREE.DoubleSide;
   scene.add(water);
 
@@ -35,16 +49,35 @@ export function createWater(renderer, scene, camera, underwater) {
   const splash = (p, count, power) => {
     for (let i = 0; i < count; i++) {
       const j = (next++ % N) * 3;
-      points.set([p.x + rnd() * 0.4, POOL.level, p.z + rnd() * 0.4], j);
+      points.set([p.x + rnd() * 0.4, LEVEL, p.z + rnd() * 0.4], j);
       speedOf.set([rnd() * power, Math.random() * power * 1.5, rnd() * power], j);
     }
   };
-  const uvOf = (x, z, strength) => drop.set((x - POOL.x1) / W, (POOL.z2 - z) / L, strength);
+  const uvOf = (x, z, strength) => {
+    const [x1, z1, x2, z2] = current.box;
+    drop.set((x - x1) / (x2 - x1), (z2 - z) / (z2 - z1), strength);
+  };
+  // настоящее отражение только у ближайшего видимого бассейна
+  const follow = p => {
+    let best, min = Infinity;
+    for (const pool of POOLS) {
+      if (!pool.group.visible) continue;
+      const [x1, z1, x2, z2] = pool.box;
+      const d = Math.hypot(Math.max(x1 - p.x, 0, p.x - x2), Math.max(z1 - p.z, 0, p.z - z2));
+      if (d < min) { min = d; best = pool; }
+    }
+    if (best && best !== current) {
+      current.mesh.visible = true; current = best;
+      water.geometry = best.geometry; best.mesh.visible = false;
+    }
+    sim.uniforms.size.value.set(current.box[2] - current.box[0], current.box[3] - current.box[1]);
+  };
 
   return {
     update(dt, t, pos) {
       clock.value = t;
-      const wet = inPool(pos) && pos.y < POOL.level - 0.02;
+      follow(pos);
+      const wet = inPool(pos) && pos.y < LEVEL - 0.02;
       const speed = Math.hypot(pos.x - lastX, pos.z - lastZ) / dt;
       lastX = pos.x; lastZ = pos.z;
       if (wet && !was) { splash(pos, 80, 1.6); kick = -0.1; }
@@ -68,13 +101,13 @@ export function createWater(renderer, scene, camera, underwater) {
         if (points[j + 1] < -50) continue;
         speedOf[j + 1] -= 9.8 * dt;
         for (let i = 0; i < 3; i++) points[j + i] += speedOf[j + i] * dt;
-        if (points[j + 1] < POOL.level - 0.02) points[j + 1] = -100;
+        if (points[j + 1] < LEVEL - 0.02) points[j + 1] = -100;
       }
       geometry.attributes.position.needsUpdate = true;
 
-      const under = inPool(camera.position) && camera.position.y < POOL.level;
+      const under = inPool(camera.position) && camera.position.y < LEVEL;
       underwater.uniforms.get('amount').value = under ? 1 : 0;
-      scene.fog.color.setHex(under ? 0x0b3a33 : 0x2b2e20);
+      if (under) scene.fog.color.setHex(0x0b3a33); else scene.fog.color.copy(world.tone);
       scene.fog.density = under ? 0.28 : 0.022;
     },
     beforeRender() {
@@ -82,7 +115,7 @@ export function createWater(renderer, scene, camera, underwater) {
       renderer.setRenderTarget(behind);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
-      water.visible = true;
+      water.visible = current.group.visible;
     },
     resize(width, height) {
       const k = renderer.getPixelRatio() * 0.6;
