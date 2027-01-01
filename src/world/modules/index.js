@@ -12,7 +12,7 @@ export const MODULES = {
   pillarPools(k, r) {
     for (const x of [r.cx - 3, r.cx + 3]) for (const z of [r.cz - 3, r.cz + 3]) {
       k.pool([x - 1.5, z - 1.5, x + 1.5, z + 1.5, 0.6]);
-      k.col('white', x, z, 0.55, r.h);
+      k.col('white', x, z, 0.55, r.h, -0.6); // колонна стоит на дне
       k.well(x, z, 1.4, 2.2);
     }
   },
@@ -49,7 +49,7 @@ export const MODULES = {
     }
   },
   mistArch(k, r) {
-    k.pool([r.x1 + 1.5, r.z1 + 1.5, r.x2 - 3, r.z2 - 1.5, 2.2]);
+    k.pool([r.x1 + 2.6, r.z1 + 1.5, r.x2 - 3, r.z2 - 1.5, 2.2]);
     k.add('white', archWall(31, r.x1 + 0.15, r.x2 - 0.15, r.h, r.cx, 9, 2.5, 0.4));
     for (const x of [-9, -5, -1]) { k.well(x, 34, 0.9, 5); k.lamp(x, 3, 33.5, 2, false); }
     k.panel(r.cx, 24, 1, 1, 1.5);

@@ -12,11 +12,22 @@ import { POOLS } from '../config.js';
 
 const T = 0.15, DOOR = 2.4, UP = new THREE.Vector3(0, 1, 0);
 
+// у коробки без индексов по 6 вершин на грань: +x, -x, +y, -y, +z, -z
+function trim(g, drop) {
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const size = 6 * a.itemSize;
+    const data = [0, 1, 2, 3, 4, 5].filter(f => !drop.includes(f)).flatMap(f => [...a.array.slice(f * size, (f + 1) * size)]);
+    out.setAttribute(name, new THREE.Float32BufferAttribute(data, a.itemSize));
+  }
+  return out;
+}
+
 function build(r) {
   const k = {
     add: (key, g) => (r.parts[key] ||= []).push(g),
     box: (key, ...a) => k.add(key, box(...a)),
-    col: (key, x, z, radius, h) => k.add(key, column(x, z, radius, h)),
+    col: (key, x, z, radius, h, base = 0) => k.add(key, column(x, z, radius, h - base).translate(0, base, 0)),
     pool: (...rects) => r.pools.push(rects),
     lamp: (x, y, z, power, down = true) => r.lamps.push({ pos: new THREE.Vector3(x, y, z), color: r.color, power: power * 0.65, down }),
     glow: (g, s = 4) => r.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: r.color.clone().multiplyScalar(s) }))),
@@ -54,12 +65,23 @@ function build(r) {
   const rects = r.pools.flat().length ? r.pools.flatMap(p => p) : [];
   const cuts = (lo, hi, i) => [...new Set([lo, hi, ...rects.flatMap(p => [p[i], p[i + 2]])])].sort((a, b) => a - b);
   const xs = cuts(r.x1, r.x2, 0), zs = cuts(r.z1, r.z2, 1);
-  const low = -0.1 - Math.max(0.2, ...rects.map(p => p[4]));
   const floorTile = r.tile === 'white' || r.tile === 'teal' ? 'wet' : r.tile;
+  // только видимые поверхности: пол или дно каждой клетки и стенки к соседней клетке другой глубины
+  const level = (x, z) => { const p = rects.find(p => x > p[0] && x < p[2] && z > p[1] && z < p[3]); return p ? -p[4] : 0; };
+  const plane = (key, g) => k.add(key, worldUV(g.toNonIndexed()));
   for (let i = 1; i < xs.length; i++) for (let j = 1; j < zs.length; j++) {
-    const x = (xs[i - 1] + xs[i]) / 2, z = (zs[j - 1] + zs[j]) / 2;
-    const p = rects.find(p => x > p[0] && x < p[2] && z > p[1] && z < p[3]);
-    k.box(p ? r.tile : floorTile, xs[i - 1], low, zs[j - 1], xs[i], p ? -p[4] : 0, zs[j]);
+    const w = xs[i] - xs[i - 1], d = zs[j] - zs[j - 1], x = xs[i - 1] + w / 2, z = zs[j - 1] + d / 2, y = level(x, z);
+    plane(y ? r.tile : floorTile, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z));
+    if (i < xs.length - 1) {
+      const other = level((xs[i] + xs[i + 1]) / 2, z);
+      if (other !== y) plane(r.tile, new THREE.PlaneGeometry(d, Math.abs(y - other))
+        .rotateY(y < other ? -Math.PI / 2 : Math.PI / 2).translate(xs[i], (y + other) / 2, z));
+    }
+    if (j < zs.length - 1) {
+      const other = level(x, (zs[j] + zs[j + 1]) / 2);
+      if (other !== y) plane(r.tile, new THREE.PlaneGeometry(w, Math.abs(y - other))
+        .rotateY(y < other ? Math.PI : 0).translate(x, (y + other) / 2, zs[j]));
+    }
   }
   // ступени, чтобы из каждого бассейна можно было выбраться
   for (const [[x1, z1, x2, , depth, width = 1.6]] of r.pools) {
@@ -75,8 +97,10 @@ function build(r) {
     const inner = side[1] === '1' ? r[side] : r[side] - T;
     const piece = (a, b, y1) => {
       if (b - a < 0.01) return;
-      if (alongZ) k.box(r.tile, inner, y1, a, inner + T, r.h, b);
-      else k.box(r.tile, a, y1, inner, b, r.h, inner + T);
+      // наружную грань, верх и низ стены игрок не видит
+      const outer = { x1: 1, x2: 0, z1: 5, z2: 4 }[side];
+      const g = alongZ ? box(inner, y1, a, inner + T, r.h, b) : box(a, y1, inner, b, r.h, inner + T);
+      k.add(r.tile, trim(g, y1 ? [outer, 2] : [outer, 2, 3]));
     };
     let at = from;
     for (const d of r.doors.filter(d => d.side === side).sort((a, b) => a.c - b.c)) {

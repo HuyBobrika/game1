@@ -8,23 +8,12 @@ import { waterShader } from '../render/shaders/waterShader.js';
 import { rippleShader } from '../render/shaders/rippleShader.js';
 
 export function createWater(renderer, scene, camera, underwater, world) {
-  const far = new THREE.MeshStandardMaterial({ color: 0x0c2b25, roughness: 0.04 });
-  for (const pool of POOLS) {
-    const [bx1, bz1, bx2, bz2] = pool.box;
-    pool.geometry = mergeGeometries(pool.rects.map(([x1, z1, x2, z2]) => {
-      const g = new THREE.PlaneGeometry(x2 - x1, z2 - z1).translate((x1 + x2) / 2, -(z1 + z2) / 2, 0);
-      const p = g.attributes.position, uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - bx1) / (bx2 - bx1), (p.getY(i) + bz2) / (bz2 - bz1));
-      return g;
-    }));
-    pool.mesh = new THREE.Mesh(pool.geometry, far);
-    pool.mesh.rotation.x = -Math.PI / 2; pool.mesh.position.y = LEVEL;
-    pool.group.add(pool.mesh);
-  }
-  let current = POOLS[0];
-  const water = new Reflector(current.geometry, { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
+  // все бассейны на одной высоте, поэтому одно отражение годится для всех
+  const surface = mergeGeometries(POOLS.flatMap(pool => pool.rects.map(([x1, z1, x2, z2]) =>
+    new THREE.PlaneGeometry(x2 - x1, z2 - z1).translate((x1 + x2) / 2, -(z1 + z2) / 2, 0))));
+  let current = POOLS[0]; // бассейн с рябью: ближайший к игроку
+  const water = new Reflector(surface, { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
   water.rotation.x = -Math.PI / 2; water.position.y = LEVEL;
-  current.mesh.visible = false;
   water.material.side = THREE.DoubleSide;
   scene.add(water);
 
@@ -32,6 +21,7 @@ export function createWater(renderer, scene, camera, underwater, world) {
   const behind = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType });
   behind.depthTexture = new THREE.DepthTexture(2, 2);
   const u = water.material.uniforms;
+  u.rippleBox.value = new THREE.Vector4();
   u.tRefr.value = behind.texture; u.tDepth.value = behind.depthTexture;
   u.near.value = camera.near; u.far.value = camera.far; u.time = clock;
 
@@ -57,7 +47,7 @@ export function createWater(renderer, scene, camera, underwater, world) {
     const [x1, z1, x2, z2] = current.box;
     drop.set((x - x1) / (x2 - x1), (z2 - z) / (z2 - z1), strength);
   };
-  // настоящее отражение только у ближайшего видимого бассейна
+  // рябь считается в ближайшем бассейне
   const follow = p => {
     let best, min = Infinity;
     for (const pool of POOLS) {
@@ -66,10 +56,9 @@ export function createWater(renderer, scene, camera, underwater, world) {
       const d = Math.hypot(Math.max(x1 - p.x, 0, p.x - x2), Math.max(z1 - p.z, 0, p.z - z2));
       if (d < min) { min = d; best = pool; }
     }
-    if (best && best !== current) {
-      current.mesh.visible = true; current = best;
-      water.geometry = best.geometry; best.mesh.visible = false;
-    }
+    if (best) current = best;
+    const [x1, z1, x2, z2] = current.box;
+    u.rippleBox.value.set(x1, z2, x2 - x1, z2 - z1);
     sim.uniforms.size.value.set(current.box[2] - current.box[0], current.box[3] - current.box[1]);
   };
 
@@ -115,7 +104,7 @@ export function createWater(renderer, scene, camera, underwater, world) {
       renderer.setRenderTarget(behind);
       renderer.render(scene, camera);
       renderer.setRenderTarget(null);
-      water.visible = current.group.visible;
+      water.visible = true;
     },
     resize(width, height) {
       const k = renderer.getPixelRatio() * 0.6;

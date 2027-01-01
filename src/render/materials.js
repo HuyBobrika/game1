@@ -11,7 +11,8 @@ export const PRESETS = {
   hog: { tile: [0.12, 0.06], cols: 4, rows: 8, brick: true, color: [222, 222, 208] },
   blue: { color: [110, 170, 198], vary: 0.2 },
   dark: { color: [48, 56, 58], vary: 0.25 },
-  yellow: { color: [204, 192, 124] }
+  yellow: { color: [204, 192, 124] },
+  cream: { color: [224, 208, 164] }
 };
 
 // запечённый свет хранится в атрибуте вершин baked
