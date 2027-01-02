@@ -8,12 +8,14 @@ import { waterShader } from '../render/shaders/waterShader.js';
 import { rippleShader } from '../render/shaders/rippleShader.js';
 
 export function createWater(renderer, scene, camera, underwater, world) {
-  // все бассейны на одной высоте, поэтому одно отражение годится для всех
-  const surface = mergeGeometries(POOLS.flatMap(pool => pool.rects.map(([x1, z1, x2, z2]) =>
-    new THREE.PlaneGeometry(x2 - x1, z2 - z1).translate((x1 + x2) / 2, -(z1 + z2) / 2, 0))));
-  let current = POOLS[0]; // бассейн с рябью: ближайший к игроку
-  const water = new Reflector(surface, { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
-  water.rotation.x = -Math.PI / 2; water.position.y = LEVEL;
+  // на каждом этаже своя высота воды, отражение переезжает вместе с игроком
+  const surfaces = {};
+  for (const y of new Set(POOLS.map(p => p.y))) surfaces[y] = mergeGeometries(POOLS.filter(p => p.y === y).flatMap(pool =>
+    pool.rects.map(([x1, z1, x2, z2]) => new THREE.PlaneGeometry(x2 - x1, z2 - z1).translate((x1 + x2) / 2, -(z1 + z2) / 2, 0))));
+  let current = POOLS[0];
+  const level = () => world.floorY + LEVEL;
+  const water = new Reflector(surfaces[0], { textureWidth: 768, textureHeight: 432, clipBias: 0.003, shader: waterShader });
+  water.rotation.x = -Math.PI / 2;
   water.material.side = THREE.DoubleSide;
   scene.add(water);
 
@@ -39,7 +41,7 @@ export function createWater(renderer, scene, camera, underwater, world) {
   const splash = (p, count, power) => {
     for (let i = 0; i < count; i++) {
       const j = (next++ % N) * 3;
-      points.set([p.x + rnd() * 0.4, LEVEL, p.z + rnd() * 0.4], j);
+      points.set([p.x + rnd() * 0.4, level(), p.z + rnd() * 0.4], j);
       speedOf.set([rnd() * power, Math.random() * power * 1.5, rnd() * power], j);
     }
   };
@@ -51,12 +53,14 @@ export function createWater(renderer, scene, camera, underwater, world) {
   const follow = p => {
     let best, min = Infinity;
     for (const pool of POOLS) {
-      if (!pool.group.visible) continue;
+      if (pool.y !== world.floorY) continue;
       const [x1, z1, x2, z2] = pool.box;
       const d = Math.hypot(Math.max(x1 - p.x, 0, p.x - x2), Math.max(z1 - p.z, 0, p.z - z2));
       if (d < min) { min = d; best = pool; }
     }
     if (best) current = best;
+    water.geometry = surfaces[world.floorY] || water.geometry;
+    water.position.y = level();
     const [x1, z1, x2, z2] = current.box;
     u.rippleBox.value.set(x1, z2, x2 - x1, z2 - z1);
     sim.uniforms.size.value.set(current.box[2] - current.box[0], current.box[3] - current.box[1]);
@@ -66,7 +70,7 @@ export function createWater(renderer, scene, camera, underwater, world) {
     update(dt, t, pos) {
       clock.value = t;
       follow(pos);
-      const wet = inPool(pos) && pos.y < LEVEL - 0.02;
+      const wet = inPool(pos) && pos.y < level() - 0.02;
       const speed = Math.hypot(pos.x - lastX, pos.z - lastZ) / dt;
       lastX = pos.x; lastZ = pos.z;
       if (wet && !was) { splash(pos, 80, 1.6); kick = -0.1; }
@@ -90,11 +94,11 @@ export function createWater(renderer, scene, camera, underwater, world) {
         if (points[j + 1] < -50) continue;
         speedOf[j + 1] -= 9.8 * dt;
         for (let i = 0; i < 3; i++) points[j + i] += speedOf[j + i] * dt;
-        if (points[j + 1] < LEVEL - 0.02) points[j + 1] = -100;
+        if (points[j + 1] < level() - 0.02) points[j + 1] = -100;
       }
       geometry.attributes.position.needsUpdate = true;
 
-      const under = inPool(camera.position) && camera.position.y < LEVEL;
+      const under = inPool(camera.position) && camera.position.y < level();
       underwater.uniforms.get('amount').value = under ? 1 : 0;
       if (under) scene.fog.color.setHex(0x0b3a33); else scene.fog.color.copy(world.tone);
       scene.fog.density = under ? 0.28 : 0.022;

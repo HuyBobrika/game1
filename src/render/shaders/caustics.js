@@ -7,6 +7,6 @@ float caustic(vec2 p) {
   return pow(a, 4.0) + pow(b, 4.0);
 }
 vec3 causticLight(vec3 albedo) {
-  return albedo * caustic(vWorld.xz + vWorld.y * 0.6) * step(vWorld.y, -0.16) * 0.2;
+  return albedo * caustic(vWorld.xz + vWorld.y * 0.6) * 0.2;
 }
 `;

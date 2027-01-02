@@ -5,4 +5,4 @@ export const PLAYER = {
 export const FOV = 70;
 export const LEVEL = -0.15; // уровень воды
 export const POOLS = [];      // заполняет worldBuilder
-export const inPool = p => POOLS.some(pool => pool.rects.some(r => p.x > r[0] && p.x < r[2] && p.z > r[1] && p.z < r[3]));
+export const inPool = p => POOLS.find(pool => Math.abs(p.y - pool.y) < 3.5 && pool.rects.some(r => p.x > r[0] && p.x < r[2] && p.z > r[1] && p.z < r[3]));

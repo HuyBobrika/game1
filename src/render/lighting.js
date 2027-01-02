@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
 // свет и тени от ламп считаются один раз при загрузке, поэтому не проходят сквозь стены
-export function bake(geometry, bvh, lamps, ambient) {
+export function* bake(geometry, bvh, lamps, ambient, floorY) {
   const p = geometry.attributes.position, n = geometry.attributes.normal;
-  const out = new Float32Array(p.count * 3), cache = new Map();
+  const out = new Float32Array(p.count * 4), cache = new Map();
   const ray = new THREE.Ray(), v = new THREE.Vector3(), N = new THREE.Vector3(), L = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
+    if (i % 500 === 499) yield;
     v.fromBufferAttribute(p, i); N.fromBufferAttribute(n, i);
     const key = [v.x, v.y, v.z, N.x, N.y, N.z].map(a => Math.round(a * 50)).join();
     let c = cache.get(key);
@@ -22,7 +23,8 @@ export function bake(geometry, bvh, lamps, ambient) {
       }
       cache.set(key, c);
     }
-    out.set(c, i * 3);
+    out.set(c, i * 4);
+    out[i * 4 + 3] = v.y < floorY - 0.16 ? 1 : 0; // под водой нужна каустика
   }
-  geometry.setAttribute('baked', new THREE.BufferAttribute(out, 3));
+  geometry.setAttribute('baked', new THREE.BufferAttribute(out, 4));
 }

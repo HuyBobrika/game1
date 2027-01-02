@@ -18,10 +18,10 @@ export const PRESETS = {
 // запечённый свет хранится в атрибуте вершин baked
 const addBaked = shader => {
   shader.uniforms.uTime = clock;
-  shader.vertexShader = 'attribute vec3 baked;\nvarying vec3 vBaked;\nvarying vec3 vWorld;\n' +
+  shader.vertexShader = 'attribute vec4 baked;\nvarying vec4 vBaked;\nvarying vec3 vWorld;\n' +
     shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBaked = baked;\nvWorld = position;');
-  shader.fragmentShader = 'varying vec3 vBaked;\n' + causticGLSL +
-    shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked + causticLight(diffuseColor.rgb);');
+  shader.fragmentShader = 'varying vec4 vBaked;\n' + causticGLSL +
+    shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vBaked.rgb + causticLight(diffuseColor.rgb) * vBaked.a;');
 };
 
 const cache = {};
