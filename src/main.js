@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FOV, PLAYER } from './config.js';
+import { createAudio } from './audio/audioEngine.js';
 import { createInput } from './player/input.js';
 import { createPlayer } from './player/controller.js';
 import { buildWorld } from './world/worldBuilder.js';
@@ -28,14 +29,17 @@ new ResizeObserver(() => {
   water.resize(canvas.clientWidth, canvas.clientHeight);
 }).observe(canvas);
 
+let audio;
+document.addEventListener('visibilitychange', () => document.hidden && input.onPause());
 input.onPause = () => {
   if (input.paused) return;
-  input.paused = true; input.release();
+  input.paused = true; input.release(); audio?.suspend();
   menu.hidden = false; hud.hidden = true; start.textContent = 'Продолжить';
 };
 start.disabled = false;
 start.textContent = 'Нажмите, чтобы начать';
 start.onclick = () => {
+  (audio ||= createAudio()).resume();
   menu.hidden = true; hud.hidden = false; menu.querySelector('h1').textContent = 'Глубокий конец'; input.paused = false;
   if (matchMedia('(pointer:fine)').matches) input.lock();
   else if (!document.fullscreenElement) input.fullscreen();
@@ -60,6 +64,7 @@ renderer.setAnimationLoop(ms => {
   last = ms;
   player.update(input.paused ? 0 : dt, ms / 1000);
   world.update(player.pos, dt);
+  if (!input.paused) audio?.update(dt, player, input, world, camera);
   if (!input.paused && world.atLift(player.pos)) { // финал
     input.onPause();
     menu.querySelector('h1').textContent = 'Конец';

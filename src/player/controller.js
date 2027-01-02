@@ -11,10 +11,11 @@ export function createPlayer(scene, camera, collider, input) {
   torch.shadow.bias = -0.0004;
   torch.shadow.normalBias = 0.02;
   camera.rotation.order = 'YXZ';
+  const state = { beat: 0, steps: 0, wet: 0, swim: false, run: false, crouch: false }; // для звука
   let vy = 0, k = 0, viewY = pos.y, phase = 0, amp = 0;
 
   return {
-    pos,
+    pos, state,
     update(dt, t) {
       const pool = inPool(pos), level = pool ? pool.y + LEVEL : 0;
       const wet = pool ? Math.max(0, level - pos.y) : 0;
@@ -51,6 +52,9 @@ export function createPlayer(scene, camera, collider, input) {
 
       const moved = Math.hypot(pos.x - ox, pos.z - oz);
       phase += moved * Math.PI / (m.run ? 0.95 : 0.7);
+      const beat = Math.floor(phase / Math.PI - 0.75); // шаг в нижней точке покачивания
+      if (beat !== state.beat) { state.beat = beat; if (moved > 0.001) state.steps++; }
+      Object.assign(state, { wet, swim, run: m.run, crouch: k > 0.5 });
       const target = moved > 0.001 ? (k > 0.3 ? 0.018 : m.run ? 0.075 : 0.032) : 0;
       amp += (target - amp) * (1 - Math.exp(-8 * dt));
       viewY += (pos.y - viewY) * (1 - Math.exp(-14 * dt));
